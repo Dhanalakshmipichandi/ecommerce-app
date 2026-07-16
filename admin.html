@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Dashboard - ShopEasy</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="brand">🛍️ ShopEasy</div>
+  <div class="nav-links" id="navbar-links"></div>
+</nav>
+
+<div class="container">
+  <h2>Admin Dashboard</h2>
+  <div id="access-denied" style="display:none;" class="empty-state">You must be logged in as an admin to view this page.</div>
+
+  <div id="admin-content" style="display:none;">
+    <div class="tabs">
+      <button id="tab-products" class="active" onclick="switchTab('products')">Products</button>
+      <button id="tab-orders" onclick="switchTab('orders')">Orders</button>
+    </div>
+
+    <!-- PRODUCTS TAB -->
+    <div id="products-panel">
+      <button class="btn" onclick="openProductForm()">+ Add Product</button>
+
+      <div id="product-form-container" style="display:none; margin-top:16px;">
+        <div class="form-card" style="max-width:100%;">
+          <h3 id="product-form-title">Add Product</h3>
+          <form id="product-form">
+            <input type="hidden" id="product-id" />
+            <div class="form-group"><label>Name</label><input type="text" id="p-name" required /></div>
+            <div class="form-group"><label>Description</label><textarea id="p-description" rows="3" required></textarea></div>
+            <div class="form-group"><label>Price (₹)</label><input type="number" id="p-price" min="0" step="0.01" required /></div>
+            <div class="form-group"><label>Category</label><input type="text" id="p-category" required /></div>
+            <div class="form-group"><label>Stock</label><input type="number" id="p-stock" min="0" required /></div>
+            <div class="form-group"><label>Image URL</label><input type="text" id="p-image" placeholder="https://..." /></div>
+            <button type="submit" class="btn">Save Product</button>
+            <button type="button" class="btn secondary" onclick="closeProductForm()">Cancel</button>
+            <p class="error-msg" id="product-form-error"></p>
+          </form>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <table>
+          <thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead>
+          <tbody id="admin-products-table"><tr><td colspan="5">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ORDERS TAB -->
+    <div id="orders-panel" style="display:none;">
+      <table>
+        <thead><tr><th>Order ID</th><th>Customer</th><th>Total</th><th>Status</th><th>Update</th></tr></thead>
+        <tbody id="admin-orders-table"><tr><td colspan="5">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+if (!isLoggedIn() || !isAdmin()) {
+  document.getElementById('access-denied').style.display = 'block';
+} else {
+  document.getElementById('admin-content').style.display = 'block';
+  loadAdminProducts();
+}
+
+function switchTab(tab) {
+  document.getElementById('tab-products').classList.toggle('active', tab === 'products');
+  document.getElementById('tab-orders').classList.toggle('active', tab === 'orders');
+  document.getElementById('products-panel').style.display = tab === 'products' ? 'block' : 'none';
+  document.getElementById('orders-panel').style.display = tab === 'orders' ? 'block' : 'none';
+  if (tab === 'orders') loadAdminOrders();
+}
+
+// ---------- PRODUCTS ----------
+async function loadAdminProducts() {
+  const tbody = document.getElementById('admin-products-table');
+  try {
+    const products = await apiRequest('/products');
+    if (products.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5">No products yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = products.map((p) => `
+      <tr>
+        <td>${escapeHtml(p.name)}</td>
+        <td>${escapeHtml(p.category)}</td>
+        <td>${formatCurrency(p.price)}</td>
+        <td>${p.stock}</td>
+        <td>
+          <button class="btn small" onclick='editProduct(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Edit</button>
+          <button class="btn danger small" onclick="deleteProduct('${p._id}')">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5">Error: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function openProductForm() {
+  document.getElementById('product-form-container').style.display = 'block';
+  document.getElementById('product-form-title').textContent = 'Add Product';
+  document.getElementById('product-form').reset();
+  document.getElementById('product-id').value = '';
+}
+function closeProductForm() {
+  document.getElementById('product-form-container').style.display = 'none';
+}
+function editProduct(p) {
+  openProductForm();
+  document.getElementById('product-form-title').textContent = 'Edit Product';
+  document.getElementById('product-id').value = p._id;
+  document.getElementById('p-name').value = p.name;
+  document.getElementById('p-description').value = p.description;
+  document.getElementById('p-price').value = p.price;
+  document.getElementById('p-category').value = p.category;
+  document.getElementById('p-stock').value = p.stock;
+  document.getElementById('p-image').value = p.image;
+}
+
+document.getElementById('product-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errorEl = document.getElementById('product-form-error');
+  errorEl.textContent = '';
+
+  const id = document.getElementById('product-id').value;
+  const payload = {
+    name: document.getElementById('p-name').value,
+    description: document.getElementById('p-description').value,
+    price: parseFloat(document.getElementById('p-price').value),
+    category: document.getElementById('p-category').value,
+    stock: parseInt(document.getElementById('p-stock').value, 10),
+    image: document.getElementById('p-image').value || undefined,
+  };
+
+  try {
+    if (id) {
+      await apiRequest(`/products/${id}`, { method: 'PUT', auth: true, body: payload });
+    } else {
+      await apiRequest('/products', { method: 'POST', auth: true, body: payload });
+    }
+    closeProductForm();
+    loadAdminProducts();
+  } catch (err) {
+    errorEl.textContent = err.message;
+  }
+});
+
+async function deleteProduct(id) {
+  if (!confirm('Delete this product?')) return;
+  try {
+    await apiRequest(`/products/${id}`, { method: 'DELETE', auth: true });
+    loadAdminProducts();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------- ORDERS ----------
+async function loadAdminOrders() {
+  const tbody = document.getElementById('admin-orders-table');
+  try {
+    const orders = await apiRequest('/orders', { auth: true });
+    if (orders.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5">No orders yet.</td></tr>`;
+      return;
+    }
+    const statuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+    tbody.innerHTML = orders.map((o) => `
+      <tr>
+        <td>${o._id.slice(-8)}</td>
+        <td>${escapeHtml(o.user ? o.user.name : 'Unknown')}</td>
+        <td>${formatCurrency(o.totalAmount)}</td>
+        <td><span class="badge ${o.status}">${o.status}</span></td>
+        <td>
+          <select onchange="updateOrderStatus('${o._id}', this.value)">
+            ${statuses.map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="5">Error: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+async function updateOrderStatus(orderId, status) {
+  try {
+    await apiRequest(`/orders/${orderId}/status`, { method: 'PUT', auth: true, body: { status } });
+    loadAdminOrders();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+</script>
+</body>
+</html>

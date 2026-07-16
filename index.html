@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ShopEasy - Online Store</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="brand">🛍️ ShopEasy</div>
+  <div class="nav-links" id="navbar-links"></div>
+</nav>
+
+<div class="container">
+  <div class="filters">
+    <input type="text" id="search-input" placeholder="Search products..." />
+    <select id="category-select">
+      <option value="">All Categories</option>
+    </select>
+  </div>
+
+  <div class="product-grid" id="product-grid">
+    <p>Loading products...</p>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+let allProducts = [];
+
+async function loadProducts() {
+  try {
+    allProducts = await apiRequest('/products');
+    populateCategories(allProducts);
+    renderProducts(allProducts);
+  } catch (err) {
+    document.getElementById('product-grid').innerHTML = `<p class="empty-state">Failed to load products: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function populateCategories(products) {
+  const select = document.getElementById('category-select');
+  const categories = [...new Set(products.map((p) => p.category))];
+  categories.forEach((cat) => {
+    const opt = document.createElement('option');
+    opt.value = cat;
+    opt.textContent = cat;
+    select.appendChild(opt);
+  });
+}
+
+function renderProducts(products) {
+  const grid = document.getElementById('product-grid');
+  if (products.length === 0) {
+    grid.innerHTML = `<p class="empty-state">No products found.</p>`;
+    return;
+  }
+  grid.innerHTML = products.map((p) => `
+    <div class="product-card">
+      <img src="${p.image}" alt="${escapeHtml(p.name)}" />
+      <div class="info">
+        <div class="category">${escapeHtml(p.category)}</div>
+        <div class="name">${escapeHtml(p.name)}</div>
+        <div class="stock">${p.stock > 0 ? p.stock + ' in stock' : 'Out of stock'}</div>
+        <div class="price">${formatCurrency(p.price)}</div>
+        <button class="add-btn" ${p.stock <= 0 ? 'disabled' : ''} onclick='handleAddToCart(${JSON.stringify(p).replace(/'/g, "&#39;")})'>
+          ${p.stock <= 0 ? 'Out of Stock' : 'Add to Cart'}
+        </button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function handleAddToCart(product) {
+  addToCart(product, 1);
+  alert(`${product.name} added to cart!`);
+}
+
+function applyFilters() {
+  const search = document.getElementById('search-input').value.toLowerCase();
+  const category = document.getElementById('category-select').value;
+  let filtered = allProducts;
+  if (search) filtered = filtered.filter((p) => p.name.toLowerCase().includes(search));
+  if (category) filtered = filtered.filter((p) => p.category === category);
+  renderProducts(filtered);
+}
+
+document.getElementById('search-input').addEventListener('input', applyFilters);
+document.getElementById('category-select').addEventListener('change', applyFilters);
+
+loadProducts();
+</script>
+</body>
+</html>

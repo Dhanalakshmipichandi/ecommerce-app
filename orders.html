@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Orders - ShopEasy</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="brand">🛍️ ShopEasy</div>
+  <div class="nav-links" id="navbar-links"></div>
+</nav>
+
+<div class="container">
+  <h2>My Orders</h2>
+  <div id="orders-list">Loading...</div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+async function loadOrders() {
+  const container = document.getElementById('orders-list');
+
+  if (!isLoggedIn()) {
+    container.innerHTML = `<p class="empty-state">Please <a href="login.html" style="color:var(--primary)">login</a> to view your orders.</p>`;
+    return;
+  }
+
+  try {
+    const orders = await apiRequest('/orders/my', { auth: true });
+    if (orders.length === 0) {
+      container.innerHTML = `<p class="empty-state">You haven't placed any orders yet.</p>`;
+      return;
+    }
+
+    container.innerHTML = orders.map((order) => `
+      <div class="form-card" style="max-width:100%; margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <strong>Order #${order._id.slice(-8)}</strong>
+            <div style="font-size:0.8rem; color:var(--muted);">${new Date(order.createdAt).toLocaleString()}</div>
+          </div>
+          <span class="badge ${order.status}">${order.status}</span>
+        </div>
+        <table style="margin-top:12px;">
+          <thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead>
+          <tbody>
+            ${order.items.map((i) => `<tr><td>${escapeHtml(i.name)}</td><td>${i.quantity}</td><td>${formatCurrency(i.price)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+        <div style="text-align:right; margin-top:8px; font-weight:700;">Total: ${formatCurrency(order.totalAmount)}</div>
+        <div style="font-size:0.85rem; color:var(--muted); margin-top:6px;">
+          Shipping to: ${escapeHtml(order.shippingAddress.addressLine)}, ${escapeHtml(order.shippingAddress.city)}, ${escapeHtml(order.shippingAddress.postalCode)}, ${escapeHtml(order.shippingAddress.country)}
+        </div>
+      </div>
+    `).join('');
+  } catch (err) {
+    container.innerHTML = `<p class="empty-state">Failed to load orders: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+loadOrders();
+</script>
+</body>
+</html>
